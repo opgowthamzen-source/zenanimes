@@ -89,5 +89,5 @@ jobs:
         with:
           name: zen-animes-lint-report
           path: app/build/reports/lint-results-debug.*
-          retent
+          
           ion-days: 7
