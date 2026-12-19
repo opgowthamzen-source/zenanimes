@@ -17,10 +17,6 @@ sealed interface NetworkResult<out T> {
     ) : NetworkResult<Nothing>
 }
 
-/**
- * Flow ను సురక్షితంగా Loading / Success / Error స్టేట్‌లలోకి మారుస్తుంది.
- * అన్ని API కాల్స్‌లో try-catch రాయకుండా క్లీన్ కోడ్ ఉంచడానికి ఇది ఉపయోగపడుతుంది.
- */
 fun <T> Flow<T>.asNetworkResult(): Flow<NetworkResult<T>> =
     map<T, NetworkResult<T>> { NetworkResult.Success(it) }
         .onStart { emit(NetworkResult.Loading) }
@@ -28,28 +24,24 @@ fun <T> Flow<T>.asNetworkResult(): Flow<NetworkResult<T>> =
             emit(throwable.toNetworkError())
         }
 
-/**
- * నెట్‌వర్క్ లేదా సర్వర్ ఎర్రర్లను యూజర్‌కు అర్థమయ్యేలా మారుస్తుంది.
- */
 fun Throwable.toNetworkError(): NetworkResult.Error = when (this) {
     is HttpException -> NetworkResult.Error(
         message = when (code()) {
-            401 -> "సెషన్ గడువు ముగిసింది. మళ్లీ లాగిన్ చేయండి."
-            403 -> "ఈ కంటెంట్‌ను యాక్సెస్ చేసే అనుమతి లేదు."
-            404 -> "కావాల్సిన సమాచారం దొరకలేదు."
-            500, 502, 503 -> "సర్వర్ తాత్కాలికంగా అందుబాటులో లేదు. కాసేపాగి ప్రయత్నించండి."
-            else -> "సర్వర్ ఎర్రర్ (${code()})."
+            401 -> "Session expired. Please sign in again."
+            403 -> "You do not have permission to access this content."
+            404 -> "Requested Zen Animes resource was not found."
+            500, 502, 503 -> "Server is temporarily unavailable. Try again shortly."
+            else -> "Server error (${code()})."
         },
         code = code(),
         throwable = this
     )
     is IOException -> NetworkResult.Error(
-        message = "ఇంటర్నెట్ కనెక్షన్ లేదు. దయచేసి మీ నెట్‌వర్క్ తనిఖీ చేయండి.",
+        message = "No internet connection. Check your network and retry.",
         throwable = this
     )
     else -> NetworkResult.Error(
-        message = localizedMessage ?: "అనుకోని ఎర్రర్ ఏర్పడింది.",
+        message = localizedMessage ?: "An unexpected error occurred.",
         throwable = this
-    
     )
 }
