@@ -1,0 +1,93 @@
+name: Zen Animes CI
+
+on:
+  push:
+    branches: ["main", "develop"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: zen-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Gradle casing & paths
+        run: |
+          test -f app/build.gradle.kts
+          test -f settings.gradle.kts
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare local.properties & Firebase config
+        run: |
+          cat <<EOF > local.properties
+          ZEN_BASE_URL=${{ secrets.ZEN_BASE_URL || 'https://api.zenanimes.example/' }}
+          ZEN_API_KEY=${{ secrets.ZEN_API_KEY || '' }}
+          EOF
+
+          if [ -n "${{ secrets.GOOGLE_SERVICES_JSON_B64 }}" ]; then
+            echo "${{ secrets.GOOGLE_SERVICES_JSON_B64 }}" | base64 -d > app/google-services.json
+          elif [ ! -f app/google-services.json ]; then
+            cat <<EOF > app/google-services.json
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "zen-animes-ci",
+              "storage_bucket": "zen-animes-ci.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.anivora.app"
+                  }
+                },
+                "api_key": [{"current_key": "CI_DUMMY_KEY"}],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+          fi
+
+      - name: Run Lint & Assemble Debug APK
+        run: ./gradlew :app:lintDebug :app:assembleDebug --stacktrace
+
+      - name: Upload Debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zen-animes-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Upload Lint Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zen-animes-lint-report
+          path: app/build/reports/lint-results-debug.*
+          retent
+          ion-days: 7
